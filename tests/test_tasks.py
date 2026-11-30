@@ -27,6 +27,16 @@ def test_complete_task(client):
 def test_unknown_task(client):
     assert client.get("/tasks/999").status_code == 404
 
+def test_priorite_par_defaut(client):
+    resp = client.post("/tasks", json={"title": "Tâche sans priorité"})
+    assert resp.status_code == 201
+    assert resp.get_json()["priority"] == "normale"
+
+
+def test_priorite_invalide(client):
+    resp = client.post("/tasks", json={"title": "Tâche invalide", "priority": "urgente"})
+    assert resp.status_code == 400
+
 
 def test_search(client):
     client.post("/tasks", json={"title": "Configurer la CI"})
