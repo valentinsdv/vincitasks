@@ -28,8 +28,8 @@ def create_task():
     title = str(data.get("title", "")).strip()
     if not title:
         return jsonify(error="Le champ 'title' est obligatoire"), 400
-    priority = str(data.get("priority", "normale")).strip() 
-    if priority not in PRIORITES_VALIDES:                 
+    priority = str(data.get("priority", "normale")).strip()
+    if priority not in PRIORITES_VALIDES:
         return jsonify(error="Priorité invalide, valeurs acceptées : basse, normale, haute"), 400
     db = get_db()
     cur = db.execute("INSERT INTO tasks (title, priority) VALUES (?, ?)", (title, priority))
