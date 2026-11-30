@@ -30,7 +30,7 @@ def test_unknown_task(client):
 def test_priorite_par_defaut(client):
     resp = client.post("/tasks", json={"title": "Tâche sans priorité"})
     assert resp.status_code == 201
-    assert resp.get_json()["priority"] == "normale"
+    assert resp.get_json()["priority"] == "CASSE"
 
 
 def test_priorite_invalide(client):
