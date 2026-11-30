@@ -19,4 +19,5 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
       - run: ruff check .
-      - run: pytest --junitxml=rapport-tests.xml
+      - run: pytest --junitxml=rapport-tests.xml 
+      
