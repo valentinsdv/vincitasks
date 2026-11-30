@@ -8,8 +8,12 @@ bp = Blueprint("api", __name__)
 PRIORITES_VALIDES = {"basse", "normale", "haute"}
 
 def _to_dict(row):
-    return {"id": row["id"], "title": row["title"], "done": bool(row["done"]), "priority": row["priority"]}
-
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "done": bool(row["done"]),
+        "priority": row["priority"],
+    }
 
 @bp.get("/health")
 def health():
