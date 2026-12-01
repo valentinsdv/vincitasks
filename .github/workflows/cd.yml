@@ -55,6 +55,7 @@ jobs:
     needs: image
     runs-on: ubuntu-latest
     environment: recette
+    if: github.ref == 'refs/heads/main'
     permissions:
       packages: read
 
@@ -78,6 +79,7 @@ jobs:
     needs: [image, deploy-recette]
     runs-on: ubuntu-latest
     environment: production
+    if: github.ref == 'refs/heads/main'
     permissions:
       packages: read
 
