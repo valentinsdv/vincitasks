@@ -71,7 +71,8 @@ jobs:
 
       - name: Déployer en recette
         run: bash scripts/deploy.sh recette "ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}"
-
+      - name: Attendre le démarrage du conteneur
+        run: sleep 5
       - name: Smoke test recette
         run: bash scripts/smoke-test.sh "${{ needs.image.outputs.version }}"
 
@@ -95,7 +96,8 @@ jobs:
 
       - name: Déployer en production
         run: bash scripts/deploy.sh production "ghcr.io/${{ github.repository }}@${{ needs.image.outputs.digest }}"
-
+      - name: Attendre le démarrage du conteneur
+        run: sleep 5
       - name: Smoke test production
         run: bash scripts/smoke-test.sh "${{ needs.image.outputs.version }}"
 
