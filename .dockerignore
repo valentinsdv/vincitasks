@@ -2,6 +2,8 @@
 .venv
 tests
 *.db
-__pycache__
-.pytest_cache
-.ruff_cache
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+rapport-tests.xml
