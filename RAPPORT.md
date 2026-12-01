@@ -85,6 +85,8 @@ L'image est construite en multi-stage :
 
 #### Comparaison des tailles d'images
 
+![alt text](image-4.png)
+
 | Image | Taille |
 |---|---|
 | `vincitasks:local` (python:3.12-slim, multi-stage) | 196 MB |
@@ -100,9 +102,13 @@ Le workflow `cd.yml` se déclenche sur chaque push dans `main` et sur les tags `
 
 Le cache de build GHA (`cache-from/cache-to: type=gha`) évite de réinstaller les dépendances à chaque run.
 
+![alt text](image-6.png)
+
 #### Tag vs Digest
 
 Un **tag** (`1.0.0`) est un pointeur mutable : il peut être réassigné à une autre image à tout moment. Un **digest** (`sha256:32dcbe130391e28dda40321e6ed4f7b48aa72aa819c07c5d7d94b5f6b097e5e7`) est une empreinte cryptographique immuable du contenu exact de l'image — déployer par digest garantit qu'on déploie toujours exactement la même image, même si le tag est modifié ou réécrasé.
+
+![alt text](image-5.png)
 
 ### TP 2B — Déploiement continu
 
