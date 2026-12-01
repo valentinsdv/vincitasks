@@ -117,7 +117,7 @@ Un **tag** (`1.0.0`) est un pointeur mutable : il peut être réassigné à une 
 | Environnement | Protection |
 |---|---|
 | `recette` | Aucune ; branches autorisées : `main` et `v*` |
-| `production` | Approbation obligatoire ; branches autorisées : `main` et `v*` |
+| `production` | Approbation obligatoire (nesschtn, alissersdv) ; branches autorisées : `main` et `v*` |
 
 #### Pipeline de déploiement
 
@@ -128,17 +128,21 @@ Trois jobs enchaînés dans `cd.yml` :
 
 Le déploiement par digest (et non par tag) garantit l'immutabilité : on déploie exactement l'image construite dans le même pipeline.
 
+![alt text](image-8.png)
+
 #### Captures
 
-![Attente approbation production](captures/approbation-production.png)
+![Attente approbation production](image-7.png)
 
-![Résumé déploiement production](captures/resume-production.png)
+![Pipeline CD succès complet](image-8.png)
 
 ### TP 2C — Release et retour arrière
 
 #### Release v1.1.0
 
 La version `v1.1.0` est un **incrément mineur** (MINOR) car le champ `priorite` est une nouvelle fonctionnalité ajoutée de façon rétrocompatible : l'API existante n'est pas modifiée et une valeur par défaut (`normale`) est fournie. Selon semver, MINOR = nouvelle fonctionnalité rétrocompatible.
+
+![alt text](image-9.png)
 
 #### Retour arrière
 
@@ -148,15 +152,15 @@ Le workflow `rollback.yml` se déclenche manuellement (`workflow_dispatch`) avec
 
 | Étape | Heure |
 |---|---|
-| Décision de rollback | _à compléter_ |
-| Smoke test réussi | _à compléter_ |
-| **Temps de restauration** | _à compléter_ |
+| Décision de rollback | 16h54 |
+| Smoke test réussi | 16h55 |
+| **Temps de restauration** | **1 minute** |
+
+![alt text](image-7.png)
 
 **Deux pistes pour réduire le temps de restauration :**
 1. Pré-télécharger l'image précédente sur le runner (évite le `docker pull` au moment du rollback).
 2. Supprimer l'approbation manuelle pour les rollbacks (ou prévoir un "break glass" sans review en cas d'incident critique).
-
-
 
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
