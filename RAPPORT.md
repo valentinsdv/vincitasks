@@ -72,7 +72,85 @@ Entre le push d'une modification et le résultat du pipeline, il s'écoule envir
 - **Ruff** : E501 (ligne trop longue, corrigée à la main) et W291/W292 (espaces et fin de fichier, corrigés avec `ruff check --fix`).
 - **Conflit de merge sur `ci.yml`** : résolu en gardant la version correcte de la branche `ci/premier-pipeline`.
 
-## Jour 2 – Build, versionnement et déploiement continu
+## Jour 2 — Build, versionnement et déploiement continu
+
+### TP 2A — Construire et publier l'image
+
+#### Dockerfile
+
+L'image est construite en multi-stage :
+- **Étape `build`** : installe les dépendances dans `/install` via `pip install --prefix`.
+- **Image finale** : repart de `python:3.12-slim`, copie uniquement `/install`, le code applicatif et `wsgi.py`.
+- Utilisateur non root (UID 10001), gunicorn sur le port 8000, `HEALTHCHECK` sur `/health`, `APP_VERSION` passé en `ARG` et recopié en `ENV`.
+
+#### Comparaison des tailles d'images
+
+| Image | Taille |
+|---|---|
+| `vincitasks:local` (python:3.12-slim, multi-stage) | 196 MB |
+| `vincitasks:full` (python:3.12, sans slim) | 1.63 GB |
+
+L'image slim est environ 8× plus légère grâce à l'absence des outils de compilation et des librairies système non nécessaires à l'exécution.
+
+#### Publication sur GHCR
+
+Le workflow `cd.yml` se déclenche sur chaque push dans `main` et sur les tags `v*.*.*`. Le job `image` construit l'image et la pousse sur `ghcr.io/valentinsdv/vincitasks` avec deux tags :
+- `sha-<commit>` : identifie précisément le commit source.
+- `1.0.0` : version sémantique lisible.
+
+Le cache de build GHA (`cache-from/cache-to: type=gha`) évite de réinstaller les dépendances à chaque run.
+
+#### Tag vs Digest
+
+Un **tag** (`1.0.0`) est un pointeur mutable : il peut être réassigné à une autre image à tout moment. Un **digest** (`sha256:32dcbe130391e28dda40321e6ed4f7b48aa72aa819c07c5d7d94b5f6b097e5e7`) est une empreinte cryptographique immuable du contenu exact de l'image — déployer par digest garantit qu'on déploie toujours exactement la même image, même si le tag est modifié ou réécrasé.
+
+### TP 2B — Déploiement continu
+
+#### Environnements
+
+| Environnement | Protection |
+|---|---|
+| `recette` | Aucune ; branches autorisées : `main` et `v*` |
+| `production` | Approbation obligatoire ; branches autorisées : `main` et `v*` |
+
+#### Pipeline de déploiement
+
+Trois jobs enchaînés dans `cd.yml` :
+1. **`image`** : build et push de l'image, expose `version` et `digest` en outputs.
+2. **`deploy-recette`** : tire l'image par digest, lance le conteneur, vérifie `/health` avec `smoke-test.sh`.
+3. **`deploy-production`** : identique, mais nécessite une approbation manuelle (environnement `production`) et écrit un résumé dans `$GITHUB_STEP_SUMMARY`.
+
+Le déploiement par digest (et non par tag) garantit l'immutabilité : on déploie exactement l'image construite dans le même pipeline.
+
+#### Captures
+
+![Attente approbation production](captures/approbation-production.png)
+
+![Résumé déploiement production](captures/resume-production.png)
+
+### TP 2C — Release et retour arrière
+
+#### Release v1.1.0
+
+La version `v1.1.0` est un **incrément mineur** (MINOR) car le champ `priorite` est une nouvelle fonctionnalité ajoutée de façon rétrocompatible : l'API existante n'est pas modifiée et une valeur par défaut (`normale`) est fournie. Selon semver, MINOR = nouvelle fonctionnalité rétrocompatible.
+
+#### Retour arrière
+
+Le workflow `rollback.yml` se déclenche manuellement (`workflow_dispatch`) avec une entrée `version`. Il s'exécute dans l'environnement `production` (approbation requise), tire l'image par tag, la déploie et vérifie `/health`.
+
+**Exercice d'incident (v1.1.0 → v1.0.0) :**
+
+| Étape | Heure |
+|---|---|
+| Décision de rollback | _à compléter_ |
+| Smoke test réussi | _à compléter_ |
+| **Temps de restauration** | _à compléter_ |
+
+**Deux pistes pour réduire le temps de restauration :**
+1. Pré-télécharger l'image précédente sur le runner (évite le `docker pull` au moment du rollback).
+2. Supprimer l'approbation manuelle pour les rollbacks (ou prévoir un "break glass" sans review en cas d'incident critique).
+
+
 
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
 
