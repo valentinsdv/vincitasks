@@ -25,3 +25,10 @@ COPY app/ ./app/
 COPY wsgi.py .
 
 USER 10001
+
+EXPOSE 8000
+
+HEALTHCHECK --interval=10s --timeout=3s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"
+
+CMD ["gunicorn", "-b", "0.0.0.0:8000", "wsgi:app"]
