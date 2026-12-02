@@ -1,0 +1,2 @@
+# Secrets révoqués — ne plus scanner ces empreintes
+100be4349385341c9c9ca27015124e6bc78bdbdb:app/config.py:generic-api-key:10  # Révoqué le 2026-12-02 — STORAGE_SECRET_ACCESS_KEY remplacé par os.environ.get()
