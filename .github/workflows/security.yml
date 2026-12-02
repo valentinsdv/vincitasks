@@ -39,7 +39,7 @@ jobs:
         run: pip install bandit
       - name: Run bandit
         run: bandit -r app wsgi.py -f json -o bandit-report.json || true
-      - uses: actions/upload-artifact@65c4c4a1ddee5b72f698fdd04f4b9f30ce70e01b # v4.6.0
+      - uses: actions/upload-artifact@v4 # v4.6.0
         with:
           name: bandit-report
           path: bandit-report.json
