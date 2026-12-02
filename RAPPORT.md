@@ -128,8 +128,6 @@ Trois jobs enchaînés dans `cd.yml` :
 
 Le déploiement par digest (et non par tag) garantit l'immutabilité : on déploie exactement l'image construite dans le même pipeline.
 
-![alt text](image-8.png)
-
 #### Captures
 
 ![Attente approbation production](image-7.png)
