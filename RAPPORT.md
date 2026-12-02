@@ -117,7 +117,7 @@ Un **tag** (`1.0.0`) est un pointeur mutable : il peut être réassigné à une 
 | Environnement | Protection |
 |---|---|
 | `recette` | Aucune ; branches autorisées : `main` et `v*` |
-| `production` | Approbation obligatoire ; branches autorisées : `main` et `v*` |
+| `production` | Approbation obligatoire (nesschtn, alissersdv) ; branches autorisées : `main` et `v*` |
 
 #### Pipeline de déploiement
 
@@ -130,15 +130,17 @@ Le déploiement par digest (et non par tag) garantit l'immutabilité : on déplo
 
 #### Captures
 
-![Attente approbation production](captures/approbation-production.png)
+![Attente approbation production](image-7.png)
 
-![Résumé déploiement production](captures/resume-production.png)
+![Pipeline CD succès complet](image-8.png)
 
 ### TP 2C — Release et retour arrière
 
 #### Release v1.1.0
 
 La version `v1.1.0` est un **incrément mineur** (MINOR) car le champ `priorite` est une nouvelle fonctionnalité ajoutée de façon rétrocompatible : l'API existante n'est pas modifiée et une valeur par défaut (`normale`) est fournie. Selon semver, MINOR = nouvelle fonctionnalité rétrocompatible.
+
+![alt text](image-9.png)
 
 #### Retour arrière
 
@@ -148,16 +150,75 @@ Le workflow `rollback.yml` se déclenche manuellement (`workflow_dispatch`) avec
 
 | Étape | Heure |
 |---|---|
-| Décision de rollback | _à compléter_ |
-| Smoke test réussi | _à compléter_ |
-| **Temps de restauration** | _à compléter_ |
+| Décision de rollback | 16h54 |
+| Smoke test réussi | 16h55 |
+| **Temps de restauration** | **1 minute** |
+
+![alt text](image-7.png)
 
 **Deux pistes pour réduire le temps de restauration :**
 1. Pré-télécharger l'image précédente sur le runner (évite le `docker pull` au moment du rollback).
 2. Supprimer l'approbation manuelle pour les rollbacks (ou prévoir un "break glass" sans review en cas d'incident critique).
 
-
-
 ## Jour 3 – Sécurité dans le pipeline (secrets, SAST, SCA)
+
+### Étape 1 – Inventaire des secrets
+
+#### gitleaks
+
+| Fichier et ligne | Règle gitleaks | Vrai secret ou faux positif ? | Justification |
+|---|---|---|---|
+| `app/config.py:10` | `generic-api-key` | Vrai secret | `STORAGE_SECRET_ACCESS_KEY` contient une clé d'accès stockage avec une entropie élevée (5.13), committée le 2026-11-30. Valeur en clair dans le code source et présente dans l'historique Git (commit `100be43`). |
+
+#### bandit
+
+| Fichier et ligne | Règle bandit | Sévérité | Vrai problème ou faux positif ? | Justification |
+|---|---|---|---|---|
+| `app/config.py:8` | B105 hardcoded_password_string | Low | Vrai problème | `SECRET_KEY = "vinci-super-secret-key-2026"` — clé Flask en clair dans le code source |
+| `app/config.py:10` | B105 hardcoded_password_string | Low | Vrai problème | `STORAGE_SECRET_ACCESS_KEY` en clair — même secret détecté par gitleaks |
+| `wsgi.py:6` | B104 hardcoded_bind_all_interfaces | Medium | Faux positif partiel | `host="0.0.0.0"` est volontaire dans un conteneur Docker, mais `debug=True` est dangereux en production |
+| `app/routes.py:67` | B608 hardcoded_sql_expressions | Medium | Vrai problème | Concaténation de chaîne dans une requête SQL — injection SQL possible via le paramètre `q` |
+| `app/routes.py:75` | B506 yaml_load | Medium | Vrai problème | `yaml.load()` avec `Loader=yaml.Loader` permet l'instanciation d'objets arbitraires — utiliser `yaml.safe_load()` |
+
+#### Les deux outils trouvent-ils les mêmes choses ?
+
+Non, leurs périmètres sont complémentaires. gitleaks détecte les secrets par **entropie et expressions régulières sur l'historique Git complet** : il remonterait un secret supprimé du fichier actuel mais présent dans un ancien commit. bandit analyse **le code Python statiquement via l'AST** : il détecte les secrets en dur (B105) mais aussi des vulnérabilités sans rapport avec les secrets (injection SQL B608, yaml non sécurisé B506, binding réseau B104). Sur les secrets, les deux se recoupent sur `STORAGE_SECRET_ACCESS_KEY`, mais bandit trouve en plus `SECRET_KEY` que gitleaks n'a pas remonté (entropie trop faible pour la regex `generic-api-key`).
+
+---
+
+### Étape 2 – Procédure de remédiation
+
+**Que faire en premier ?**
+Révoquer immédiatement les secrets exposés — avant toute autre action :
+- Régénérer la `SECRET_KEY` Flask
+- Invalider et remplacer `STORAGE_ACCESS_KEY_ID` / `STORAGE_SECRET_ACCESS_KEY`
+  auprès du fournisseur de stockage.
+Le délai maximal selon la PSSI (R1) est de 24 heures.
+
+**Dans quel ordre ?**
+1. Révoquer les clés compromises (fournisseur de stockage + framework)
+2. Générer de nouvelles valeurs et les stocker dans le gestionnaire de secrets (GitHub Secrets)
+3. Mettre à jour le code : remplacer les valeurs en dur par `os.environ.get()`
+4. Pousser le correctif sur une branche, ouvrir une PR, la faire relire et fusionner
+5. Vérifier que le pipeline CI/CD passe avec les nouvelles variables d'environnement
+6. Ajouter les empreintes des secrets révoqués dans `.gitleaksignore`
+
+**Qui prévenir ?**
+- Le RSSI (obligation PSSI R1 — signalement sous 24 h)
+- Le responsable du fournisseur de stockage pour l'invalidation des clés
+- L'équipe de développement pour bloquer tout déploiement jusqu'au correctif
+
+**Comment vérifier l'absence d'usage frauduleux ?**
+Consulter les journaux d'accès du fournisseur de stockage sur la période d'exposition
+(depuis le commit du 2026-11-30) : vérifier l'absence de requêtes inhabituelles
+(IP inconnues, volumes anormaux, heures atypiques) et activer les alertes de détection
+d'anomalies si disponibles.
+
+**Faut-il réécrire l'historique Git ?**
+La réécriture (via `git filter-repo` ou BFG Repo Cleaner) supprime les commits
+contenant les secrets, ce qui empêche leur
+
+
+
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
