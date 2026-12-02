@@ -1,0 +1,9 @@
+# .trivyignore
+# Exception fictive — format PSSI R8
+# Validé par : RSSI VinciTasks
+# Date d'expiration : 2027-01-01 (30 jours max)
+# Justification : CVE-2026-124851 affecte libzstd1 dans l'image de base.
+#   Aucun correctif disponible pour l'image de base utilisée (python:3.12-slim).
+#   Impact limité : le service ne traite pas de flux zstd non fiables.
+#   Dérogation accordée en attente de mise à jour de l'image de base.
+CVE-2026-124851
