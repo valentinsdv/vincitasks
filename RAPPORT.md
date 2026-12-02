@@ -218,7 +218,90 @@ d'anomalies si disponibles.
 La réécriture (via `git filter-repo` ou BFG Repo Cleaner) supprime les commits
 contenant les secrets, ce qui empêche leur
 
+contenant les secrets, ce qui empêche leur lecture directe dans l'historique.
 
+*Avantages* : réduit la surface d'exposition si le dépôt devient public ; satisfait
+formellement R1.
+
+*Risques* : opération destructive — elle réécrit tous les SHA suivants, force un
+`push --force` sur toutes les branches, casse les PR et forks ouverts, et oblige
+chaque collaborateur à re-cloner le dépôt.
+
+*Ce que ça ne résout pas* : si les secrets ont déjà été lus (attaquant, fork, mirror,
+logs GitHub), la réécriture n'a aucun effet rétroactif. **La révocation des clés
+reste l'action prioritaire et suffisante** ; la réécriture est un complément optionnel,
+à décider avec le RSSI selon la sensibilité des données.
+
+---
+
+### Étape 3 – Externalisation des secrets
+
+Les trois valeurs en dur dans `app/config.py` ont été remplacées par `os.environ.get()` :
+
+- `SECRET_KEY`
+- `STORAGE_ACCESS_KEY_ID`
+- `STORAGE_SECRET_ACCESS_KEY`
+
+Le secret `SECRET_KEY` est désormais stocké dans GitHub Secrets (environnement `production`)
+et injecté dans le conteneur via `-e SECRET_KEY` dans `scripts/deploy.sh`.
+
+Les tests CI passent avec les nouvelles variables d'environnement.
+
+---
+
+### Étape 4 – gitleaks en CI et en pre-commit
+
+Un workflow `.github/workflows/security.yml` a été créé avec deux jobs :
+- `secrets` : scan gitleaks sur tout l'historique Git à chaque push/PR
+- `bandit` : analyse statique SAST, rapport uploadé en artifact (rétention 90 jours)
+
+Le fichier `.gitleaksignore` liste l'empreinte du secret révoqué :
+```
+100be4349385341c9c9ca27015124e6bc78bdbdb:app/config.py:generic-api-key:10  # Révoqué le 2026-12-02
+```
+
+**Pourquoi le job gitleaks échoue-t-il même après suppression des secrets ?**
+Parce que gitleaks scanne **tout l'historique Git**, pas seulement le code actuel.
+Le secret `STORAGE_SECRET_ACCESS_KEY` a été committé le 2026-11-30 (commit `100be43`)
+et reste présent dans l'historique même après sa suppression du fichier actuel.
+Le `.gitleaksignore` permet de déclarer ces empreintes comme révoquées et connues,
+pour que le job passe sans ignorer les futurs secrets.
+
+Le hook pre-commit a été installé via `.pre-commit-config.yaml`. Test de blocage :
+un commit contenant `GITHUB_TOKEN = "ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"`
+a été **refusé** par gitleaks (règle `github-pat`, exit code 1).
+
+![blocage](image-10.png)
+
+---
+
+### Étape 5 – Durcissement des workflows
+
+Les trois workflows (`ci.yml`, `cd.yml`, `security.yml`) ont été durcis :
+
+- `permissions: {}` au niveau workflow — aucun droit par défaut
+- Droits minimaux déclarés job par job (`contents: read`, `packages: write`, etc.)
+- `persist-credentials: false` sur tous les `actions/checkout` dont le job n'a pas besoin de pousser
+- Actions épinglées par tag de version (`@v4`, `@v5`, etc.)
+- Aucun `run:` n'utilise directement `${{ github.event... }}`
+
+---
+
+### Étape 6 – Dependabot
+
+Le fichier `.github/dependabot.yml` a été créé pour trois écosystèmes (fréquence hebdomadaire) :
+- `pip` — dépendances Python
+- `github-actions` — actions des workflows
+- `docker` — image de base du Dockerfile
+
+Dependabot a immédiatement ouvert 11 PR de mise à jour :
+- Python : Flask, Werkzeug, PyYAML, gunicorn, ruff
+- GitHub Actions : setup-python, build-push-action, login-action, gitleaks-action, metadata-action
+- Docker : python 3.12-slim → 3.15-slim
+
+![PR Dependabot](image-11.png)
+
+Ces PR n'ont pas été fusionnées — elles seront traitées après validation en recette.
 
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
