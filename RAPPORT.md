@@ -303,5 +303,70 @@ Dependabot a immédiatement ouvert 11 PR de mise à jour :
 
 Ces PR n'ont pas été fusionnées — elles seront traitées après validation en recette.
 
+---
+
+## Étape 7 — Compléter security.yml
+
+![PR #38 - checks échoués](image-12.png)
+
+Le workflow `security.yml` a été complété avec 5 jobs parallèles déclenchés sur :
+- `push` sur `main`
+- `pull_request` vers `main`
+- `schedule` hebdomadaire (`cron: "0 6 * * 1"`)
+- `workflow_dispatch`
+
+| Job | Outil | Configuration | Bloquant |
+|---|---|---|---|
+| `secrets` | gitleaks-action@v2 | `fetch-depth: 0`, `.gitleaksignore` actif | ✅ |
+| `sast` | Semgrep (conteneur `semgrep/semgrep`) | `--config p/python --config p/owasp-top-ten --sarif`, upload SARIF vers Code scanning | ❌ (rapport) |
+| `bandit` | Bandit | `bandit -r app wsgi.py --severity-level medium`, rapport JSON archivé 90 jours | ✅ |
+| `sca` | pip-audit + Trivy (fs) | `pip-audit -r requirements.txt` ; Trivy `scan-type: fs`, `severity: HIGH,CRITICAL`, `ignore-unfixed: true`, `exit-code: "1"` | ✅ |
+| `image` | Trivy (image) + SBOM CycloneDX | `docker build`, scan image mêmes seuils, puis SBOM `format: cyclonedx` archivé 90 jours | ✅ |
+
+**Durcissement appliqué :**
+- `permissions: {}` au niveau workflow, droits minimaux job par job
+- `persist-credentials: false` sur tous les `actions/checkout`
+- Trivy épinglé à `aquasecurity/trivy-action@v0.36.0`
+
+---
+
+## Étape 8 — Rendre les contrôles obligatoires
+
+### Branch protection ruleset `main-protection`
+
+![Ruleset - main protection](image-13.png)
+
+La ruleset `main-protection` a été créée sur GitHub (`Settings › Rules › Rulesets`) et cible la branche `main`. Elle impose les vérifications suivantes avant tout merge :
+
+| Check requis | Workflow | Bloquant |
+|---|---|---|
+| `Secrets (gitleaks)` | `security.yml` | ✅ |
+| `SAST (bandit)` | `security.yml` | ✅ |
+| `SCA (pip-audit + Trivy)` | `security.yml` | ✅ |
+| `Image (Trivy + SBOM)` | `security.yml` | ✅ |
+| `Lint (ruff)` | `ci.yml` | ✅ |
+| `Test (Python 3.11)` | `ci.yml` | ✅ |
+| `Test (Python 3.12)` | `ci.yml` | ✅ |
+
+Autres règles actives : **Require a pull request before merging** (1 approbation requise), **Block force pushes**, **Restrict deletions**.
+
+### Vulnérabilités détectées — PR #38 (`feat/securite-jour3`)
+
+Le workflow lancé sur le code actuel échoue comme attendu. Tableau des problèmes détectés :
+
+| Outil | Règle / CVE | Fichier / Composant | Sévérité | Bloquant |
+|---|---|---|---|---|
+| bandit | B104 — Binding to all interfaces | `app/` | MEDIUM | ✅ |
+| bandit | B105 — Hardcoded password string (×2) | `app/` | MEDIUM | ✅ |
+| bandit | B608 — SQL injection via string formatting | `app/` | MEDIUM | ✅ |
+| bandit | B506 — Use of unsafe YAML load | `app/` | MEDIUM | ✅ |
+| pip-audit | CVE-2024-49767 | `werkzeug 3.0.3` | HIGH | ✅ |
+| pip-audit | CVE-2024-34069 | `werkzeug 3.0.3` | HIGH | ✅ |
+| pip-audit | CVE-2024-47081 | `requests 2.31.0` | MEDIUM | ✅ |
+| Trivy (image) | CVE-2026-124851 | `libzstd1` | HIGH | ✅ |
+| Semgrep | 14 alertes (OWASP Top 10 / python) | — | LOW–MEDIUM | ❌ (non-bloquant) |
+
+**Conclusion :** le pipeline bloque le merge de PR #38 — SAST (bandit), SCA et Image échouent. Les règles PSSI R3, R4, R5, R6 sont couvertes automatiquement.
+
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
