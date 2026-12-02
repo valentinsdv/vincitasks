@@ -368,5 +368,92 @@ Le workflow lancé sur le code actuel échoue comme attendu. Tableau des problè
 
 **Conclusion :** le pipeline bloque le merge de PR #38 — SAST (bandit), SCA et Image échouent. Les règles PSSI R3, R4, R5, R6 sont couvertes automatiquement.
 
+---
+
+## Étape 9 — TDD : tests de non-régression sécurité
+
+Trois tests ont été écrits dans `tests/test_security.py` pour couvrir les vulnérabilités corrigées, selon le cycle TDD (rouge → vert).
+
+### Cycle TDD
+
+**1. Phase rouge — tests écrits avant correction (échec attendu) :**
+
+![Tests échoués](image-15.png)
+
+Les 3 tests échouent sur le code vulnérable :
+- `test_search_no_sql_injection` : la requête SQL par concaténation renvoie des résultats avec une injection `' OR '1'='1`
+- `test_import_yaml_safe` : `yaml.load()` avec `Loader=yaml.Loader` exécute le payload malveillant sans erreur
+- `test_no_debug_mode` : l'application tourne en mode debug
+
+**2. Corrections appliquées :**
+
+| Vuln | Fichier | Correction |
+|------|---------|-----------|
+| B608 — injection SQL | `app/routes.py` | Requête paramétrée avec `?` |
+| B506 — YAML unsafe | `app/routes.py` | `yaml.safe_load()` à la place de `yaml.load()` |
+| B104 — debug/bind | `wsgi.py` | Suppression de `host="0.0.0.0"` et `debug=True` |
+
+**3. Phase verte — tests au vert après correction :**
+
+![Tests corrigés](image-16.png)
+
+```
+3 passed in 0.15s
+```
+
+---
+
+## Étape 10 — Mise à jour des dépendances (pip-audit)
+
+Après analyse avec `pip-audit`, les dépendances suivantes ont été mises à jour pour corriger les CVE détectées :
+
+| Package | Ancienne version | Nouvelle version |
+|---------|-----------------|-----------------|
+| Flask | 3.1.1 | 3.1.3 |
+| Werkzeug | 3.1.3 | 3.1.9 |
+| Jinja2 | 3.1.4 | 3.1.6 |
+| requests | 2.32.3 | 2.33.0 |
+| gunicorn | 21.2.0 | 22.0.0 |
+| PyYAML | 6.0.1 | 6.0.2 |
+
+**Résultat final :** `No known vulnerabilities found`
+
+![pip audit clean](image-17.png)
+
+---
+
+## Étape 11 — Fichier .trivyignore (PSSI R8)
+
+Le fichier `.trivyignore` a été créé à la racine du dépôt pour documenter une dérogation fictive selon la règle PSSI R8 :
+
+```
+# .trivyignore
+# Exception fictive — format PSSI R8
+# Validé par : RSSI VinciTasks
+# Date d'expiration : 2027-01-01 (30 jours max)
+# Justification : CVE-2026-124851 affecte libzstd1 dans l'image de base.
+#   Aucun correctif disponible pour l'image de base utilisée (python:3.12-slim).
+#   Impact limité : le service ne traite pas de flux zstd non fiables.
+#   Dérogation accordée en attente de mise à jour de l'image de base.
+CVE-2026-124851
+```
+
+---
+
+## Étape 12 — Matrice de conformité PSSI
+
+| Règle | Intitulé | Contrôle automatisé | Où dans le pipeline | Preuve produite | Limite ou risque résiduel |
+|-------|----------|--------------------|--------------------|-----------------|--------------------------|
+| R1 | Gestion des secrets | Oui | Job `sast` — Bandit détecte les secrets codés en dur | Rapport Bandit (SARIF) | Les secrets dans les variables d'environnement ne sont pas analysés |
+| R2 | Contrôle d'accès au dépôt | Oui | Branch protection ruleset — push direct sur `main` bloqué, PR obligatoire | Ruleset `main-protection` actif sur GitHub | Les droits des collaborateurs externes ne sont pas audités automatiquement |
+| R3 | Analyse statique du code (SAST) | Oui | Job `sast` — Bandit (Python) sur chaque PR | Rapport SARIF uploadé dans GitHub Security | Couverture limitée à Python ; pas d'analyse des fichiers de config YAML/JSON |
+| R4 | Analyse des dépendances (SCA) | Oui | Job `sca` — pip-audit + Trivy sur `requirements.txt` | Rapport pip-audit et rapport Trivy (SBOM JSON) | Les dépendances transitives non listées dans `requirements.txt` ne sont pas couvertes |
+| R5 | Tests de non-régression sécurité | Oui | Job `test` — pytest `tests/test_security.py` | Sortie pytest (3 passed) | Couverture limitée aux 3 vulnérabilités corrigées ; pas de fuzzing |
+| R6 | Scan de l'image Docker | Oui | Job `image` — Trivy sur l'image buildée | Rapport Trivy JSON + SBOM | Les vulnérabilités sans correctif disponible dans l'image de base restent présentes |
+| R7 | Génération du SBOM | Oui | Job `image` — Trivy génère un SBOM au format JSON | Artefact SBOM publié dans GitHub Actions | Le SBOM n'est pas signé (pas de Cosign configuré) |
+| R8 | Gestion des exceptions (dérogations) | Oui | Fichier `.trivyignore` versionné avec justification et date d'expiration | Fichier `.trivyignore` dans le dépôt | La révision des dérogations n'est pas automatisée ; risque d'oubli à l'expiration |
+| R9 | Traçabilité des modifications | Oui | Historique Git + logs GitHub Actions sur chaque PR | Commits signés, PR avec checks obligatoires | Pas de signature GPG des commits configurée |
+| R10 | Mise à jour des dépendances | Partiel | pip-audit détecte les CVE connues ; mise à jour manuelle | Sortie pip-audit "No known vulnerabilities found" | Pas de Dependabot ou de mise à jour automatique configurée |
+
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
