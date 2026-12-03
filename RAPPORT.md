@@ -457,3 +457,5 @@ CVE-2026-124851
 
 
 ## Jour 4 – DAST, non-régression, performance du pipeline
+
+Voir de repository d'Abdallah LISSER : https://github.com/alissersdv/vincitasks/
