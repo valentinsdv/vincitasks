@@ -43,7 +43,7 @@ jobs:
 
       - name: Build and push
         id: build
-        uses: docker/build-push-action@v6 # v6.18.0
+        uses: docker/build-push-action@v7 # v6.18.0
         with:
           context: .
           push: true
