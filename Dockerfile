@@ -1,12 +1,12 @@
 # Étape build 
-FROM python:3.12-slim AS build
+FROM python:3.13-slim AS build
 
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --prefix=/install --no-cache-dir -r requirements.txt
 
 # Image finale
-FROM python:3.12-slim
+FROM python:3.13-slim
 
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION} \
